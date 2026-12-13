@@ -4,36 +4,39 @@ A React Native and Expo Android application demonstrating an offline-first field
 
 ## Overview
 
-The app lets users create, edit, review, and delete field records while keeping a local copy on the device. It monitors connectivity and displays an explicit synchronization state for each record.
+The app lets users create, edit, review, and delete field records while keeping a local copy on the device. It monitors network connectivity and displays an explicit synchronization state for each record.
 
 ## Features
 
 - Three-screen workflow: **Records**, **Add/Edit**, and **Sync Center**.
-- Local persistence using **AsyncStorage**.
-- Network connectivity monitoring using **NetInfo**.
-- Offline banner and local-first record creation.
-- Record sync states: `synced`, `pending`, `syncing`, `failed`, and `conflict`.
-- Empty, loading, storage-error, offline, and success/notice UI states.
-- Basic local/server-copy conflict-resolution demonstration.
-- Scrollable record and form screens designed for Android phone layouts.
+- Local persistence with **AsyncStorage**.
+- Network connectivity monitoring with **@react-native-community/netinfo**.
+- Local-first record creation and editing while offline.
+- Record states: `synced`, `pending`, `syncing`, `failed`, and `conflict`.
+- Loading, empty, storage-error, offline, and sync-notice states.
+- REST API synchronization through `api.js`.
+- Seeded local/server-copy conflict example for demonstrating user choices.
+- Scrollable record and form screens for Android phone layouts.
 
 ## Technology stack
 
-- React Native 0.81
+- React Native 0.81.5
 - Expo SDK 54
-- React 19
-- AsyncStorage
-- @react-native-community/netinfo
+- React 19.1
+- AsyncStorage 2.2
+- NetInfo 11.4
+- JavaScript
 
-## Getting started
+## Requirements
 
-### Prerequisites
-
-- Node.js LTS
-- Android Studio and Android SDK, or a physical Android device
+- Node.js LTS and npm
+- Android Studio with Android SDK, or a physical Android device
 - Expo Go for the Expo Go development workflow
+- The separate backend service, when testing live synchronization
 
-### Install and run
+## Install and run
+
+From the project directory:
 
 ```bash
 npm install
@@ -46,60 +49,88 @@ For Android, press `a` in the Expo terminal, or run:
 npx expo start --android
 ```
 
-## How offline storage works
+The repository's `package.json` also defines `npm run android`.
 
-1. The app loads saved records from AsyncStorage when it starts.
-2. New and edited records are saved locally first.
-3. A new or edited record is marked `pending`.
-4. NetInfo monitors the device's network connection and the app displays an offline indicator when disconnected.
-5. Pending records can be retried from the Sync Center when a connection is available.
+## Local-first data flow
 
-## Synchronization implementation status
+1. On launch, the app reads the saved record collection from AsyncStorage.
+2. Creating or editing a record updates the local collection first.
+3. Local changes are assigned a sync state such as `pending`.
+4. NetInfo reports connectivity changes, and the app displays an offline indicator when disconnected.
+5. When online, the user can open Sync Center and retry pending or failed records.
+6. The app sends the records selected for synchronization to the REST API.
+7. An acknowledged request updates the matching submitted records to `synced`; a failed request leaves local data available and records the failed sync state for retry.
 
-**Important:** The repository now includes a REST API client in `api.js` and connects the Sync Center in `App.js` to the Express endpoint `POST /records/sync`. The client uses a 15-second request timeout. Successful acknowledgements mark unchanged submitted records as synced; failed requests mark unchanged submitted records as failed while retaining their local data for retry. Records edited while a request is in flight are not incorrectly marked synced.
+Local persistence is separate from server persistence. The app can continue showing locally saved records while the backend is unavailable.
 
-The API base URL is currently configured as `http://10.122.238.243:3000` in `api.js`. This is the development computer's LAN address from the local test setup; update it if that address changes. The Android phone and computer must be on the same Wi-Fi network, and Android must permit cleartext HTTP for this development endpoint if the app's build blocks it.
+## REST API integration
 
-The conflict examples are still seeded demonstration data, not server-authoritative conflict detection. The local Express backend stores records in memory, so its data is cleared when the server process restarts. It is suitable for development demonstrations only, not production use.
+The API client is in `api.js`. It currently sends:
 
-The sample Express backend used during local testing stores records in memory, so its data is cleared when the server process restarts. It is suitable for development demonstrations only, not production use.
+- **Method:** `POST`
+- **Path:** `/records/sync`
+- **Request body:** JSON object with a `records` array
+- **Timeout:** 15 seconds
+- **Development base URL:** `http://10.122.238.243:3000`
 
-Before production deployment, add durable server-side storage, authentication, request validation, idempotent updates, authoritative version/conflict handling, and retry/backoff behavior.
+The base URL is a development-machine LAN address from the local test setup. It is not a public production endpoint. Change `API_BASE_URL` in `api.js` when the backend host or port changes. For a physical Android phone, the phone and development computer generally need to be reachable on the same network. Ensure the backend is running and that the computer firewall allows the development port.
+
+This project does not include the Express backend source code. The local backend used for the reported test stored records in memory; its server-side data is therefore cleared when that backend process restarts. The mobile app's local AsyncStorage data is separate and persists across app restarts.
+
+The current client uses cleartext HTTP for local development. Production deployments should use HTTPS. The API integration also needs production safeguards such as authentication, server-side validation, durable storage, idempotent requests, authoritative record versions/conflict responses, and a documented retry policy.
+
+### Conflict-handling scope
+
+The conflict example (including the seeded FR-003 local/server copies) is demonstration data. It illustrates the UI choices to keep a local copy or use a displayed server copy; it is not proof of server-authoritative conflict detection or version reconciliation. Do not describe this sample conflict flow as production-ready.
+
+### Known implementation limitations
+
+- The backend URL is currently hard-coded in `api.js`.
+- The backend source is not included in this repository.
+- The sample backend used for local testing stores data in memory.
+- Conflict examples are seeded demonstration data rather than authoritative server conflicts.
+- Concurrent local edits made while a sync request is in flight require additional race-condition protection and testing before the workflow can be considered robust against every timing scenario.
+- Android rotation, keyboard overlap, native back navigation, slow-network behavior, and sync-failure recovery remain unverified unless their rows are marked passed in the device matrix.
 
 ## Test status
 
-The following tests were reported as passed on a physical Android phone during the local development session:
+The following results were reported by the developer after testing on a physical Android phone on 2026-12-13:
 
-| Test | Result |
+| Scenario | Reported result |
 |---|---|
-| Create and retain a record while offline | Passed |
-| Reconnect and synchronize with the backend | Passed |
-| Restart the app and confirm local records remain | Passed |
+| Offline workflow and local record availability | Passed |
+| Reconnect and synchronize with backend | Passed |
+| App displayed `Synced` and backend record was visible | Passed |
+| Restart app and confirm local records remain | Passed |
 
-Android lifecycle interruption, rotation, keyboard overlap, back navigation, slow-network behavior, and broader device-matrix tests have not been confirmed in this README. Record those results only after testing them.
+These are developer-reported results, not an independently executed test run by this documentation update. See [DEVICE_TEST_MATRIX.md](DEVICE_TEST_MATRIX.md) for the full scenario list. Do not mark untested lifecycle or network scenarios as passed.
 
-## Project files
+## Project structure
 
 ```text
 App.js
+api.js
 app.json
+babel.config.js
 package.json
 package-lock.json
 offline-field-records.json
+README.md
 DEVICE_TEST_MATRIX.md
-OFFLINE_TEST_VIDEO.md
 STATE_FLOW.md
+OFFLINE_TEST_VIDEO.md
 SUBMISSION_NOTES.md
 ```
 
-## Test documentation
+## Documentation
 
-- [Device test matrix](DEVICE_TEST_MATRIX.md) — scenarios and observed results.
-- [State-flow diagram](STATE_FLOW.md) — screens, storage, connectivity, and sync states.
-- [Offline test video plan](OFFLINE_TEST_VIDEO.md) — suggested real-device demonstration sequence.
+- [Device test matrix](DEVICE_TEST_MATRIX.md) — test scenarios, observed results, and outstanding checks.
+- [State-flow diagram](STATE_FLOW.md) — app screens, local persistence, connectivity, and REST sync flow.
+- [Offline test video plan](OFFLINE_TEST_VIDEO.md) — steps for recording a real-device demonstration.
+- [Submission notes](SUBMISSION_NOTES.md) — final review checklist and accurate submission wording.
 
-The test video is a recording plan; it is not evidence that a video has already been recorded.
+The video document is a recording plan only. It does not mean a video has already been recorded or uploaded.
 
-## Resetting sample data
+## Sample data
 
-To reload the sample seed records, clear the app's stored data or reinstall the app. The seed records are defined in `App.js`.
+The app defines its seed records in `App.js`. The `offline-field-records.json` file is also present in the repository as a sample-data artifact; check the app source before assuming that JSON file is loaded at runtime. To reset the app's local state during testing, clear the app's stored data or reinstall the app.

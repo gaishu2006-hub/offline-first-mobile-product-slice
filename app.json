@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Offline Field Records",
+    "slug": "offline-field-records",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.rabtech.offlinefieldrecords",
+      "softwareKeyboardLayoutMode": "pan"
+    }
+  }
+}

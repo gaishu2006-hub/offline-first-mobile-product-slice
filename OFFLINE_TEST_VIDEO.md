@@ -15,4 +15,3 @@ Record a short real-device or emulator walkthrough. The video is evidence only a
 11. Choose Keep my copy and show it returns to Pending.
 12. State clearly that the current sync adapter is a local demonstration and not a live backend.
 
-Suggested video filename: `offline-first-android-test.mp4`

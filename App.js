@@ -6,6 +6,7 @@ import {
 import NetInfo from '@react-native-community/netinfo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { syncRecords } from './api';
 
 const STORAGE_KEY = '@offline_field_records_v1';
 const SEED_RECORDS = [
@@ -94,21 +95,62 @@ export default function App() {
   const runSync = async () => {
     if (!online) { setNotice('You are offline. Records remain safely stored on this device.'); return; }
     if (busy) return;
-    setBusy(true); setNotice('Checking queued records…');
+
+    const pendingRecords = records.filter(r => ['pending', 'failed'].includes(r.syncState));
+    if (pendingRecords.length === 0) {
+      setNotice('No pending records to synchronize. Resolve any conflicts separately.');
+      return;
+    }
+
+    setBusy(true);
+    setNotice('Sending records to the backend…');
     try {
-      // Demo sync adapter: simulates a successful server acknowledgement for pending records.
-      // Replace this block with an authenticated API request for production deployment.
-      await new Promise(resolve => setTimeout(resolve, 900));
-      const next = records.map(r => r.syncState === 'pending' || r.syncState === 'failed'
-        ? { ...r, syncState: 'synced', serverVersion: r.version, serverTitle: r.title }
-        : r);
+      const result = await syncRecords(pendingRecords);
+      if (!result || result.success !== true) {
+        throw new Error('The backend did not confirm synchronization.');
+      }
+
+      const sentById = new Map(pendingRecords.map(record => [record.id, record]));
+      const next = records.map(record => {
+        const sent = sentById.get(record.id);
+        if (
+          sent &&
+          record.version === sent.version &&
+          record.title === sent.title &&
+          record.updatedAt === sent.updatedAt
+        ) {
+          return {
+            ...record,
+            syncState: 'synced',
+            serverVersion: record.version,
+            serverTitle: record.title
+          };
+        }
+        return record;
+      });
+
       await persist(next);
-      setNotice('Sync check complete. Conflicts still need your decision.');
-    } catch (e) {
-      const next = records.map(r => r.syncState === 'pending' ? { ...r, syncState: 'failed' } : r);
-      await persist(next);
-      setNotice('Sync failed. Your local records are still saved. Retry when ready.');
-    } finally { setBusy(false); }
+      setNotice(`Backend confirmed ${Number(result.syncedCount) || pendingRecords.length} record(s).`);
+    } catch (error) {
+      console.log('Synchronization error:', error);
+      const sentById = new Map(pendingRecords.map(record => [record.id, record]));
+      const failed = records.map(record => {
+        const sent = sentById.get(record.id);
+        if (
+          sent &&
+          record.version === sent.version &&
+          record.title === sent.title &&
+          record.updatedAt === sent.updatedAt
+        ) {
+          return { ...record, syncState: 'failed' };
+        }
+        return record;
+      });
+      await persist(failed);
+      setNotice(`Sync failed: ${error.message || 'Network error'}. Your records remain saved locally. Retry when the backend is available.`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const resolveConflict = async (record, choice) => {
@@ -220,7 +262,7 @@ export default function App() {
               </View>
             </View>)}
             {records.length === 0 && <View style={styles.empty}><Text style={styles.emptyTitle}>Nothing to sync</Text><Text style={styles.muted}>Records you create will appear here.</Text></View>}
-            <Text style={styles.helper}>Demo note: the included sync adapter simulates server acknowledgement. Connect a real API before production use.</Text>
+            <Text style={styles.helper}>Pending records are sent to the configured REST API. If a request fails, records remain on this device and can be retried. Conflict records require a separate server-side conflict workflow.</Text>
           </>}
         </ScrollView>
       </KeyboardAvoidingView>

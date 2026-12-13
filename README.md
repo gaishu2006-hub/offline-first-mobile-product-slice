@@ -56,9 +56,11 @@ npx expo start --android
 
 ## Synchronization implementation status
 
-**Important:** The code currently committed in this repository uses a demonstration sync adapter in `App.js`. It simulates a server acknowledgement and does not send records to a live API. The conflict examples are also seeded demonstration data, not server-authoritative conflict detection.
+**Important:** The repository now includes a REST API client in `api.js` and connects the Sync Center in `App.js` to the Express endpoint `POST /records/sync`. The client uses a 15-second request timeout. Successful acknowledgements mark unchanged submitted records as synced; failed requests mark unchanged submitted records as failed while retaining their local data for retry. Records edited while a request is in flight are not incorrectly marked synced.
 
-A separate local development setup was tested with an Express backend: the app reported a synced status and the submitted record was visible from the backend. That live API integration is not yet included in this GitHub revision (the committed `App.js` still contains the demo adapter). Do not treat the checked-in revision as containing the live API integration until the API client and corresponding app changes are committed.
+The API base URL is currently configured as `http://10.122.238.243:3000` in `api.js`. This is the development computer's LAN address from the local test setup; update it if that address changes. The Android phone and computer must be on the same Wi-Fi network, and Android must permit cleartext HTTP for this development endpoint if the app's build blocks it.
+
+The conflict examples are still seeded demonstration data, not server-authoritative conflict detection. The local Express backend stores records in memory, so its data is cleared when the server process restarts. It is suitable for development demonstrations only, not production use.
 
 The sample Express backend used during local testing stores records in memory, so its data is cleared when the server process restarts. It is suitable for development demonstrations only, not production use.
 
